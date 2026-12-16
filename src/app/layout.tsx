@@ -29,6 +29,8 @@ export default function RootLayout({
     <html lang="ru" suppressHydrationWarning>
       <head>
         <meta property="og:logo" content={getOgLogoUrl()} />
+        {/* Aggregates only: no session replay, no IP, no forms, no URL strings. */}
+        <script defer src="https://rybbit.bezrabotnyi.com/api/script.js?siteId=13"></script>
       </head>
       <body
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased bg-background text-foreground`}
