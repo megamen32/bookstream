@@ -391,6 +391,7 @@ npx playwright test
 - [ ] Public discussions
 - [ ] Comment moderation
 - [ ] Reader profiles
+- [ ] Self-service login change and discoverable password change/recovery; preserve the reader ID, library, annotations, and reading progress.
 - [ ] Following readers
 - [ ] Book clubs / reading groups
 
@@ -850,6 +851,7 @@ npx playwright test
 - [ ] Публичные обсуждения
 - [ ] Модерация комментариев
 - [ ] Профили читателей
+- [ ] Самостоятельная смена логина и понятный интерфейс смены/восстановления пароля с сохранением ID читателя, библиотеки, аннотаций и прогресса чтения.
 - [ ] Подписки на читателей
 - [ ] Книжные клубы / группы чтения
 
