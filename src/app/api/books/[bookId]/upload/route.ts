@@ -7,12 +7,9 @@ import {
   persistImportedBookCover,
   persistImportedBookImage,
   readImportedBookFile,
+  splitImportedHtmlIntoChaptersWithFallbackTitle,
 } from '@/lib/book-import'
 import { transformBibliographicAnnotations } from '@/lib/books/annotations'
-import {
-  flattenImportedSections,
-  splitImportedHtmlIntoSections,
-} from '@/lib/imported-book-html'
 import mammoth from 'mammoth'
 
 const COVER_ACCEPTED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif'] as const
@@ -110,9 +107,10 @@ export async function POST(
         }),
       })),
     })
-    const chapterParts = flattenImportedSections(
-      splitImportedHtmlIntoSections(importedContent.html, book.title),
-    )
+    const chapterParts = splitImportedHtmlIntoChaptersWithFallbackTitle(importedContent.html, book.title)
+    if (chapterParts.length === 0) {
+      return NextResponse.json({ error: 'В документе нет глав с содержимым' }, { status: 422 })
+    }
     const detectedCoverDataUrl =
       typeof suggestedCoverDataUrl === 'string'
         ? suggestedCoverDataUrl
@@ -125,7 +123,7 @@ export async function POST(
 
     for (let index = 0; index < chapterParts.length; index += 1) {
       const chapterTitle = chapterParts[index].title || `Глава ${index + 1}`
-      const bibliographicTransform = transformBibliographicAnnotations(chapterParts[index].contentHtml)
+      const bibliographicTransform = transformBibliographicAnnotations(chapterParts[index].content)
       bibliographyDetected = bibliographyDetected || bibliographicTransform.diagnostics.bibliographyDetected
       if (bibliographicTransform.diagnostics.detectionMethod === 'heading') {
         bibliographyDetectionMethod = 'heading'

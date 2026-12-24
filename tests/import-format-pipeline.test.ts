@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { promisify } from 'node:util'
-import { buildImportedBookPreview, readImportedBookFile } from '../src/lib/book-import.ts'
+import { buildImportedBookPreview, readImportedBookFile, splitImportedHtmlIntoChaptersWithFallbackTitle } from '../src/lib/book-import.ts'
 import { flattenImportedSections, normalizeImportedHtml, splitImportedHtmlIntoSections } from '../src/lib/imported-book-html.ts'
 
 const execFileAsync = promisify(execFile)
@@ -127,5 +127,34 @@ describe('import format pipeline', () => {
       { title: 'Заполненная глава', readable: true },
     ])
     assert.match(imported.text, /2 < 3, 5 > 4, & сохранены/)
+  })
+})
+
+describe('persistable imported chapters', () => {
+  async function chapters(markdown: string, title: string) {
+    const imported = await readImportedBookFile(new File([markdown], 'book.md', { type: 'text/markdown' }))
+    return splitImportedHtmlIntoChaptersWithFallbackTitle(imported.html, title)
+  }
+
+  it('does not create empty title, intermediate or trailing chapters', async () => {
+    const result = await chapters('# Book\n\n## Empty\n\n## First\n\nFirst body.\n\n## Last empty', 'Book')
+    assert.deepEqual(result.map(c => c.title), ['First'])
+    assert.match(result[0].content, /First body/)
+  })
+
+  it('moves a leading book title byline into the first actual chapter without losing it', async () => {
+    const result = await chapters('## Лучшие люди\n\n22 дек. 2026 г. · @Author\n\n### От составителя\n\nВступление.\n\n### Глава первая\n\nТекст.', 'Лучшие люди')
+    assert.deepEqual(result.map(c => c.title), ['От составителя', 'Глава первая'])
+    assert.match(result[0].content, /22 дек\. 2026 г\. · @Author/)
+    assert.match(result[0].content, /Вступление/)
+  })
+
+  it('does not discard a real introduction under the book title', async () => {
+    const result = await chapters('# Book\n\nThis is an actual introduction.\n\n## First\n\nBody', 'Book')
+    assert.deepEqual(result.map(c => c.title), ['Book', 'First'])
+  })
+
+  it('does not create a chapter when the entire document has no readable content', async () => {
+    assert.deepEqual(await chapters('# Book\n\n## Only heading', 'Book'), [])
   })
 })

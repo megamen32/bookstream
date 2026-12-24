@@ -39,8 +39,15 @@ export function resolveCoverPublicDirectories(): string[] {
  *
  * @returns Deduplicated absolute cover directories.
  */
-export function resolveCoverDirectories(): string[] {
-  return resolveCoverPublicDirectories().map((publicDirectory) => (
+export function resolveCoverDirectories(mode: 'read' | 'write' = 'read'): string[] {
+  // In a container the database may be mounted under /data/, unrelated to
+  // public assets. An explicit public directory is the write authority.
+  // Legacy directories remain readable for existing installations.
+  const configuredPublicDirectory = process.env.BOOKSTREAM_PUBLIC_DIR
+  const directories = mode === 'write' && configuredPublicDirectory
+    ? [path.resolve(configuredPublicDirectory)]
+    : resolveCoverPublicDirectories()
+  return directories.map((publicDirectory) => (
     path.join(publicDirectory, 'uploads', 'covers')
   ))
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isSafeCoverFileName, resolveCoverDirectories, resolveCoverPublicDirectories } from '../src/lib/cover-storage.ts'
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('resolveCoverPublicDirectories', () => {
   it('includes configured, database-derived, cwd, and standalone public directories once', () => {
-    const runtimeDirectory = mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-runtime-'))
+    const runtimeDirectory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-runtime-')))
     process.env.BOOKSTREAM_PUBLIC_DIR = '/srv/bookstream/public'
     process.env.DATABASE_URL = 'file:/var/lib/bookstream/db/custom.db'
     process.chdir(runtimeDirectory)
@@ -34,7 +34,7 @@ describe('resolveCoverPublicDirectories', () => {
   })
 
   it('deduplicates overlapping project public directories', () => {
-    const projectDirectory = mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-project-'))
+    const projectDirectory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-project-')))
     process.env.BOOKSTREAM_PUBLIC_DIR = path.join(projectDirectory, 'public')
     process.env.DATABASE_URL = `file:${path.join(projectDirectory, 'db', 'custom.db')}`
     process.chdir(projectDirectory)
@@ -49,7 +49,7 @@ describe('resolveCoverPublicDirectories', () => {
 
 describe('resolveCoverDirectories', () => {
   it('appends uploads/covers to every resolved public directory', () => {
-    const runtimeDirectory = mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-runtime-'))
+    const runtimeDirectory = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'bookstream-cover-runtime-')))
     process.env.BOOKSTREAM_PUBLIC_DIR = '/srv/bookstream/public'
     process.env.DATABASE_URL = 'file:/var/lib/bookstream/db/custom.db'
     process.chdir(runtimeDirectory)
@@ -82,3 +82,11 @@ function restoreEnvironmentVariable(name: 'DATABASE_URL' | 'BOOKSTREAM_PUBLIC_DI
 
   process.env[name] = value
 }
+
+describe('cover persistence in a container', () => {
+  it('uses the explicitly configured writable public directory without inferring /public from the SQLite mount', () => {
+    process.env.BOOKSTREAM_PUBLIC_DIR = '/app/public'
+    process.env.DATABASE_URL = 'file:/data/custom.db'
+    assert.deepEqual(resolveCoverDirectories('write'), ['/app/public/uploads/covers'])
+  })
+})

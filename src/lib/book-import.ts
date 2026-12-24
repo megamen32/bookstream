@@ -6,7 +6,6 @@ import mammoth from 'mammoth'
 import { marked } from 'marked'
 import sharp from 'sharp'
 import { resolveCoverDirectories } from './cover-storage.ts'
-import { hasReadableHtmlContent } from './book-content.ts'
 import { buildDocxImportOptions } from './docx-conversion.ts'
 import {
   flattenImportedSections,
@@ -250,16 +249,52 @@ export function splitImportedHtmlIntoChaptersWithFallbackTitle(
   const sections = splitImportedHtmlIntoSections(html, fallbackTitle)
   const flattened = flattenImportedSections(sections)
 
-  if (flattened.length === 0) {
-    return [{ title: fallbackTitle, content: html, level: 1, isReadable: hasReadableHtmlContent(html) }]
+  // The tree deliberately retains non-readable sections for preview and hierarchy.
+  // Persistence must not turn them into separate chapters. Keep their fragment
+  // anchors (and any real group headings) in the adjacent readable chapter.
+  const groups = new Set<string>()
+  const collectGroups = (items: ImportedBookSection[]): void => {
+    for (const section of items) {
+      if (section.children.length > 0) groups.add(section.id)
+      collectGroups(section.children)
+    }
+  }
+  collectGroups(sections)
+
+  const chapters: ImportedChapter[] = []
+  let pending = ''
+  for (const [index, section] of flattened.entries()) {
+    // Common exported Markdown starts with the book title, then a date and
+    // author byline before the first chapter. This is front matter, not prose.
+    const bookTitle = section.title === fallbackTitle
+    const text = stripHtml(section.contentHtml).replace(/\s+/gu, ' ').trim()
+    const titleByline = index === 0 && bookTitle
+      && /^\d{1,2}\s+[\p{L}.]+\s+\d{4}(?:\s+[\p{L}.]+)?\s*[·•]\s*@[\p{L}\p{N}_. -]+$/u.test(text)
+      && flattened.slice(1).some((next) => next.isReadable)
+
+    if (!section.isReadable || titleByline) {
+      if (!bookTitle && groups.has(section.id)) {
+        const heading = Math.max(1, Math.min(6, section.level))
+        pending += `<h${heading}>${escapeHtml(section.title)}</h${heading}>`
+      }
+      pending += section.contentHtml
+      continue
+    }
+
+    chapters.push({
+      title: section.title,
+      content: pending + section.contentHtml,
+      level: section.level,
+      isReadable: true,
+    })
+    pending = ''
   }
 
-  return flattened.map((section) => ({
-    title: section.title,
-    content: section.contentHtml,
-    level: section.level,
-    isReadable: section.isReadable,
-  }))
+  if (pending && chapters.length > 0) {
+    chapters[chapters.length - 1].content += pending
+  }
+
+  return chapters
 }
 
 interface HeadingBoundary {
@@ -386,7 +421,7 @@ export async function persistImportedBookCover(params: {
     .webp({ quality: 82 })
     .toBuffer()
 
-  const coverDirectories = resolveCoverDirectories()
+  const coverDirectories = resolveCoverDirectories('write')
   for (const coverDirectory of coverDirectories) {
     const targetPath = path.join(coverDirectory, fileName)
 
