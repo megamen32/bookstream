@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildParagraphInputsFromHtml, ensureVariantParagraphs } from '@/lib/chapter-variants'
+import { attachParagraphFormatting, ensureVariantParagraphs } from '@/lib/chapter-variants'
 import { getOwnedChapter } from '@/lib/admin-ownership'
 import { getAdminSessionReader } from '@/lib/admin-auth'
 import { db } from '@/lib/db'
@@ -116,13 +116,7 @@ export async function GET(
     })
     const presetMap = Object.fromEntries(presets.map(p => [p.slug, p]))
 
-    const parsedParagraphs = buildParagraphInputsFromHtml(variantWithParagraphs.contentHtml)
-    const enrichedParagraphs = paragraphs.map((paragraph, index) => ({
-      ...paragraph,
-      html: parsedParagraphs[index]?.html ?? paragraph.text,
-      textAlign: parsedParagraphs[index]?.textAlign ?? null,
-      indentPx: parsedParagraphs[index]?.indentPx ?? 0,
-    }))
+    const enrichedParagraphs = attachParagraphFormatting(paragraphs, variantWithParagraphs.contentHtml)
     const visibleChapters = chapter.book.chapters
       .map(({ variants: chapterVariants, ...bookChapter }) => ({
         ...bookChapter,

@@ -32,6 +32,47 @@ export function buildParagraphInputsFromHtml(contentHtml: string): SyncedParagra
 }
 
 /**
+ * Attach rich HTML only to the same stored text, in source order. Legacy rows
+ * can include headings or other blocks absent from the HTML paragraph parser;
+ * using array positions alone can display another paragraph twice and hide one.
+ * Keep stored identities for annotations and escape unmatched plain text.
+ */
+export function attachParagraphFormatting<T extends { text: string }>(
+  paragraphs: T[], contentHtml: string,
+): Array<T & Pick<SyncedParagraphInput, 'html' | 'textAlign' | 'indentPx'>> {
+  const parsed = buildParagraphInputsFromHtml(contentHtml)
+  const positionsByText = new Map<string, number[]>()
+  for (let i = 0; i < parsed.length; i++) {
+    const text = parsed[i].text.trim()
+    const positions = positionsByText.get(text)
+    if (positions) positions.push(i)
+    else positionsByText.set(text, [i])
+  }
+  const offsets = new Map<string, number>()
+  let nextParsedIndex = 0
+  return paragraphs.map((paragraph) => {
+    const text = paragraph.text.trim()
+    const positions = positionsByText.get(text) ?? []
+    let offset = offsets.get(text) ?? 0
+    while (offset < positions.length && positions[offset] < nextParsedIndex) offset++
+    const matchIndex = positions[offset]
+    const match = matchIndex === undefined ? undefined : parsed[matchIndex]
+    if (match) {
+      nextParsedIndex = matchIndex + 1
+      offsets.set(text, offset + 1)
+    }
+    const safeText = paragraph.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+    return {
+      ...paragraph,
+      html: match?.html ?? safeText,
+      textAlign: match?.textAlign ?? null,
+      indentPx: match?.indentPx ?? 0,
+    }
+  })
+}
+
+/**
  * Reconciles persisted paragraphs with the provided normalized paragraph list.
  * Existing paragraph ids are preserved when stable keys survive an edit.
  *

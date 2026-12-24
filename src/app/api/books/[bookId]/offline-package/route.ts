@@ -7,7 +7,7 @@ import {
   sortQuotesByTop,
   type UnifiedAnnotationItem,
 } from '@/lib/annotations'
-import { buildParagraphInputsFromHtml, ensureVariantParagraphs } from '@/lib/chapter-variants'
+import { attachParagraphFormatting, ensureVariantParagraphs } from '@/lib/chapter-variants'
 import { type BibliographyItem } from '@/lib/books/annotations'
 import type {
   OfflineBookRecord,
@@ -173,17 +173,11 @@ export async function GET(
           variantWithParagraphs.id,
           variantWithParagraphs.contentHtml,
         )
-        const parsedParagraphs = buildParagraphInputsFromHtml(variantWithParagraphs.contentHtml)
 
         return {
           id: variantWithParagraphs.id,
           variantType: variantWithParagraphs.variantType,
-          paragraphs: paragraphs.map((paragraph, paragraphIndex) => ({
-            ...paragraph,
-            html: parsedParagraphs[paragraphIndex]?.html ?? paragraph.text,
-            textAlign: parsedParagraphs[paragraphIndex]?.textAlign ?? null,
-            indentPx: parsedParagraphs[paragraphIndex]?.indentPx ?? 0,
-          })),
+          paragraphs: attachParagraphFormatting(paragraphs, variantWithParagraphs.contentHtml),
         }
       }))
 

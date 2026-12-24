@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildParagraphInputsFromHtml, ensureVariantParagraphs } from '@/lib/chapter-variants'
+import { attachParagraphFormatting, ensureVariantParagraphs } from '@/lib/chapter-variants'
 import { mapAnnotationComment, mapAnnotationQuote, sortCommentsByTop, sortQuotesByTop } from '@/lib/annotations'
 import { buildOwnedBookWhere } from '@/lib/admin-ownership'
 import { getAdminSessionReader } from '@/lib/admin-auth'
@@ -140,7 +140,6 @@ export async function GET(
           variantWithParagraphs.id,
           variantWithParagraphs.contentHtml,
         )
-        const parsedParagraphs = buildParagraphInputsFromHtml(variantWithParagraphs.contentHtml)
 
         const [annotations, commentCount, reactionsCount, quotesCount, quoteRows] = await Promise.all([
           db.annotation.findMany({
@@ -269,12 +268,7 @@ export async function GET(
             variantType: variantWithParagraphs.variantType,
             revisionId: variantWithParagraphs.headRevision?.id || null,
             revisionNumber: variantWithParagraphs.headRevision?.revisionNumber || null,
-            paragraphs: ensuredParagraphs.map((paragraph, paragraphIndex) => ({
-              ...paragraph,
-              html: parsedParagraphs[paragraphIndex]?.html ?? paragraph.text,
-              textAlign: parsedParagraphs[paragraphIndex]?.textAlign ?? null,
-              indentPx: parsedParagraphs[paragraphIndex]?.indentPx ?? 0,
-            })),
+            paragraphs: attachParagraphFormatting(ensuredParagraphs, variantWithParagraphs.contentHtml),
           },
           bibliographyItemsByNumber,
           preview: {
