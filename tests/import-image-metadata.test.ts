@@ -93,10 +93,22 @@ describe('synthetic import image and metadata tests', () => {
     assert.match(preview.coverDataUrl || '', /^data:image\/webp;base64,/)
   })
 
+  it('does not send book text to a metadata provider without explicit opt in', async () => {
+    const file = new File(['# Local title\n\nA synthetic paragraph providing enough deterministic metadata for a preview.'], 'local.md', { type: 'text/markdown' })
+    let calls = 0
+    const result = await buildImportedBookPreview(file, {
+      suggestMetadata: async () => { calls += 1; throw new Error('provider is offline') },
+    })
+    assert.equal(calls, 0)
+    assert.equal(result.title, 'Local title')
+    assert.match(result.description || '', /synthetic paragraph/)
+  })
+
   it('uses an optional metadata suggestion and falls back on invalid AI output', async () => {
     const markdown = '# Raw title\n\nA long enough paragraph about housing finance, urban development, and the social consequences of production cycles.'
     const file = new File([markdown], 'raw.md', { type: 'text/markdown' })
     const suggested = await buildImportedBookPreview(file, {
+      allowMetadataAI: true,
       suggestMetadata: async (context) => {
         assert.match(context.excerpt, /Raw title/)
         return '{"title":"AI title","description":"AI description with enough detail to describe the imported text and its main subject clearly."}'
@@ -104,7 +116,7 @@ describe('synthetic import image and metadata tests', () => {
     })
     assert.equal(suggested.title, 'AI title')
     assert.equal(suggested.description, 'AI description with enough detail to describe the imported text and its main subject clearly.')
-    const fallback = await buildImportedBookPreview(file, { suggestMetadata: async () => 'not json' })
+    const fallback = await buildImportedBookPreview(file, { allowMetadataAI: true, suggestMetadata: async () => 'not json' })
     assert.equal(fallback.title, 'Raw title')
     assert.match(fallback.description || '', /housing finance/)
   })

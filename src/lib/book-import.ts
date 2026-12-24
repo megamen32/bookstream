@@ -67,6 +67,8 @@ export interface ImportedBookMetadataSuggestion {
 }
 
 export interface BuildImportedBookPreviewOptions {
+  /** Explicit opt-in; regular import never sends source text to a model. */
+  allowMetadataAI?: boolean
   suggestMetadata?: (
     context: ImportedBookMetadataSuggestionContext,
   ) => Promise<ImportedBookMetadataSuggestion | string | null>
@@ -163,7 +165,7 @@ export async function buildImportedBookPreview(
   let title = explicitTitle || fallbackTitle
   let description = explicitDescription || fallbackDescription
 
-  if (options.suggestMetadata && (!explicitTitle || !explicitDescription)) {
+  if (options.allowMetadataAI === true && options.suggestMetadata && (!explicitTitle || !explicitDescription)) {
     try {
       const suggestion = await options.suggestMetadata({
         excerpt: buildMetadataExcerpt(content),

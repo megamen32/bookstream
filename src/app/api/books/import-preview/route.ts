@@ -18,12 +18,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Файл не найден' }, { status: 400 })
     }
 
+    // Ordinary upload previews remain deterministic and do not resolve or call a provider.
+    const metadataOptIn = formData.getAll('suggestMetadata')
+    if (metadataOptIn.length !== 1 || metadataOptIn[0] !== 'true') {
+      return NextResponse.json(await buildImportedBookPreview(file))
+    }
+
     const reader = await db.reader.findUnique({
       where: { id: adminReader.id },
       select: { isMainAdmin: true, llmApiKey: true, llmBaseUrl: true, llmModel: true },
     })
     const llm = reader ? resolveReaderLlmConfig(reader) : null
     const preview = await buildImportedBookPreview(file, {
+      allowMetadataAI: true,
       suggestMetadata: llm
         ? async ({ excerpt, imageCandidates }) => {
             const response = await createChatCompletion({
