@@ -154,6 +154,31 @@ describe('persistable imported chapters', () => {
     assert.deepEqual(result.map(c => c.title), ['Book', 'First'])
   })
 
+  it('keeps lower-level reviews and reference headings inside their parent chapter', async () => {
+    const md = '## Лучшие люди\n\n22 дек. 2026 г. · @Author\n\n### От составителя\n\nВступление.\n\n### Глава первая\n\nПервый текст.\n\n#### Из отзывов\n\nПервый отзыв.\n\n##### Подробность\n\nДополнение.\n\n#### Справочно\n\nПервая справка.\n\n### Глава вторая\n\nВторой текст.\n\n#### Из отзывов\n\nВторой отзыв.\n\n#### Справочно\n\nВторая справка.\n\n## Издание второе\n\n### От составителя ко второму изданию\n\nНовое вступление.'
+    const result = await chapters(md, 'Лучшие люди')
+    assert.deepEqual(result.map(c => c.title), ['От составителя', 'Глава первая', 'Глава вторая', 'От составителя ко второму изданию'])
+    assert.match(result[1].content, /Первый текст[\s\S]*<h4>Из отзывов<\/h4>[\s\S]*Первый отзыв[\s\S]*<h5>Подробность<\/h5>[\s\S]*Дополнение[\s\S]*<h4>Справочно<\/h4>[\s\S]*Первая справка/)
+    assert.doesNotMatch(result[1].content, /Второй отзыв/)
+    assert.match(result[2].content, /Второй отзыв[\s\S]*Вторая справка/)
+    assert.match(result[3].content, /Издание второе[\s\S]*Новое вступление/)
+    const anchors = result.flatMap(c => [...c.content.matchAll(/<span id="([^"]+)"/g)].map(m => m[1]))
+    assert.ok(anchors.length >= 10)
+    assert.equal(new Set(anchors).size, anchors.length)
+  })
+
+  it('uses the root chapter level without an explicit book title wrapper', async () => {
+    const result = await chapters('## First\n\nText.\n\n### Details\n\nMore.\n\n## Second\n\nAnother.', 'Book')
+    assert.deepEqual(result.map(c => c.title), ['First', 'Second'])
+    assert.match(result[0].content, /<h3>Details<\/h3>[\s\S]*More/)
+  })
+
+  it('keeps a parent chapter whose only readable content is in nested subsections', async () => {
+    const result = await chapters('# Book\n\n## Parent\n\n### Detail\n\nNested content.\n\n## Empty\n\n### Empty detail', 'Book')
+    assert.deepEqual(result.map(c => c.title), ['Parent'])
+    assert.match(result[0].content, /<h3>Detail<\/h3>[\s\S]*Nested content/)
+  })
+
   it('does not create a chapter when the entire document has no readable content', async () => {
     assert.deepEqual(await chapters('# Book\n\n## Only heading', 'Book'), [])
   })

@@ -247,7 +247,39 @@ export function splitImportedHtmlIntoChaptersWithFallbackTitle(
   fallbackTitle = 'Глава 1'
 ): ImportedChapter[] {
   const sections = splitImportedHtmlIntoSections(html, fallbackTitle)
-  const flattened = flattenImportedSections(sections)
+  // The book title is a wrapper, so its immediate children define the
+  // chapter level. Without a title wrapper, use the outermost heading level.
+  // Descendants of a chapter stay in that chapter as real HTML subheadings.
+  const titleWrapper = sections.find((section) => section.title === fallbackTitle && section.children.length > 0)
+  const chapterLevel = Math.min(...(titleWrapper?.children ?? sections).map((section) => section.level))
+  const flattened: ImportedBookSection[] = []
+
+  const renderDescendants = (section: ImportedBookSection): { content: string; readable: boolean } => {
+    const heading = Math.max(1, Math.min(6, section.level))
+    const descendants = section.children.map(renderDescendants)
+    return {
+      content: `<h${heading}>${escapeHtml(section.title)}</h${heading}>` + section.contentHtml
+        + descendants.map((child) => child.content).join(''),
+      readable: section.isReadable || descendants.some((child) => child.readable),
+    }
+  }
+
+  const visit = (section: ImportedBookSection): void => {
+    if (section.level >= chapterLevel) {
+      const descendants = section.children.map(renderDescendants)
+      flattened.push({
+        ...section,
+        contentHtml: (section.contentHtml + descendants.map((child) => child.content).join('')).trim(),
+        isReadable: section.isReadable || descendants.some((child) => child.readable),
+        children: [],
+        order: flattened.length,
+      })
+      return
+    }
+    flattened.push({ ...section, children: [], order: flattened.length })
+    section.children.forEach(visit)
+  }
+  sections.forEach(visit)
 
   // The tree deliberately retains non-readable sections for preview and hierarchy.
   // Persistence must not turn them into separate chapters. Keep their fragment
